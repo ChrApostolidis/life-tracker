@@ -125,7 +125,47 @@ Two decisions worth knowing:
 - **One database.** The server is just another API client, like the extension. It always talks to the real backend; a local dev API is an explicit setting, and every answer from one is marked `[dev: …]`.
 - **Works while the server is off**: new tasks, journal entries, notes, expenses, board items and project updates wait on disk and go out on the next call once the API is back. Ticks, edits and moves are never queued, since replayed later they could undo a change made in the app meanwhile.
 
-Setup, once:
+There are [two clips of it working](#claude-through-the-mcp-server) further down.
+
+### What Claude can do with it
+
+| Area | Read | Write |
+|---|---|---|
+| Today and tasks | `get_day`, `list_tasks`, `list_overdue`, `list_inbox` | `add_task`, `edit_task`, `set_task_done` |
+| Projects and boards | `list_projects`, `get_project` | `add_project_item`, `move_project_item`, `add_project_update` |
+| Habits | `get_habits` | `check_habit` |
+| Journal and notes | `search_journal` | `write_journal_entry`, `write_day_log`, `add_note` |
+| Money | `get_money` | `log_money` |
+| Sleep | `get_sleep` | `log_sleep` |
+| Gym | `list_workouts`, `get_exercise` | none |
+| Connection | `status` | none |
+
+Because these sit next to whatever else Claude can do, the useful requests are often the ones that mix them:
+
+- **In the middle of coding**: "add this bug to the Life Tracker board as urgent", without leaving the terminal.
+- **Research into a plan**: "look into this, pick an option, and add the work to the board with your reasoning on the card".
+- **Planning a day**: "what's overdue, and what should move to tomorrow?", through the `plan-tomorrow` prompt.
+- **Looking back**: "how did this week go?", read across tasks, habits, sleep, gym, journal and money through `weekly-review`.
+
+### How a request travels
+
+1. Claude picks a tool from what you asked and calls the MCP server, locally over stdio or through the hosted endpoint below.
+2. The server checks the input, turns any names into ids, and calls the same REST API the web app uses.
+3. The API writes to the one SQLite database, so the change is there the next time the app or the extension loads it.
+4. The answer goes back to Claude as plain text with ids in it, so a follow-up call can address the same row.
+
+### Rules built into the tools
+
+The tools are deliberately stricter than the API, so a misread request can't quietly do damage:
+
+- **Recurring tasks are protected.** `set_task_done` refuses a repeating task unless it's told which day, since otherwise it would act on the whole series. `edit_task` can only rename one, because its schedule belongs to the app.
+- **The future stays empty.** Habits, the day log and sleep refuse future dates.
+- **Nothing gets overwritten.** `write_day_log` adds to the day's entry by default and keeps its rating, rather than replacing what's there.
+- **A queued write says so.** Anything that's waiting for the server starts its answer with `Queued:`, so Claude can't report it as saved.
+
+### Setup
+
+Once:
 
 ```bash
 cd mcp && npm install && npm run build
@@ -150,17 +190,60 @@ claude.ai and the phone app run on Anthropic's servers, so they can't start a pr
 
 There's no hosted demo. This runs on hardware in my apartment, not the cloud, so instead of a link that might time out on you, here's what it actually does.
 
-### Capture loop
+The tasks, projects and other entries in these clips are demo data, not my real tracker.
 
-![Capture loop demo](docs/media/capture-loop.gif)
+### Quick capture
 
-Typing a task straight into Quick Capture.
+![Quick capture demo](docs/media/quick-capture.gif)
+
+Adding a task to today's schedule, then ticking it off.
+
+### New project
+
+![New project demo](docs/media/new-project.gif)
+
+Creating a project with a pitch and tags, then filtering the pool by one of them.
+
+### Project board
+
+![Project board demo](docs/media/project-board.gif)
+
+Adding a card and dragging work across the Kanban columns, with the counts following along.
+
+### Watchlist
+
+![Watchlist demo](docs/media/watchlist.gif)
+
+Finding a series through TMDB, adding it, and ticking off episodes.
 
 ### Voice capture
 
 ![Voice capture demo](docs/media/voice-capture.gif)
 
 Speaking a task instead of typing it: same Quick Capture flow, voice input.
+
+### Claude, through the MCP server
+
+These are real Claude Code sessions making real tool calls, with Claude on the left and the app on the right. Nothing in the replies is scripted. Only the waiting on the model is cut, and the app is refreshed to show each change, since it reads the data when it loads. See [MCP server](#mcp-server) for how it works.
+
+**A quick request.** Claude adds a task at a set time, then reads back what's still open.
+
+![MCP server demo](docs/media/mcp-claude.gif)
+
+**A real piece of project work.** One request, several steps:
+
+1. Finds the Recipe box project and moves "Photo uploads" to Done.
+2. Researches free nutrition data APIs with Claude Code's own web search, and picks one.
+3. Adds two cards to To do: one to integrate the API, and one to cache its lookups.
+4. Writes why it picked that API into the card's description, opened at the end of the clip.
+
+![MCP project management demo](docs/media/mcp-project-board.gif)
+
+### Chrome extension
+
+![Chrome extension demo](docs/media/extension-tasks.gif)
+
+From a plain new tab: the toolbar button opens quick capture, a task saves, and the side panel opens to tick it off.
 
 ---
 
