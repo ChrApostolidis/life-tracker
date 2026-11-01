@@ -48,3 +48,6 @@ design_handoff_life_tracker
 
 # n8n workflow exports (kept local)
 n8n/
+
+# demo GIF capture scripts (kept local, only the GIFs in docs/media are committed)
+demo/
