@@ -37,13 +37,14 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
 
 function ProjectScreen({ id }: { id: string }) {
   const { summaries, loading, error, refresh } = useProjects();
-  const board = useProjectItems(id);
+  const summary = summaries.find((s) => s.project.id === id);
+  // The server moves an idea to ongoing once a card enters Doing; refetch to show it.
+  const isIdea = summary?.project.status === 'idea';
+  const board = useProjectItems(id, isIdea ? refresh : undefined);
   const [tab, setTab] = useState<TabKey>('board');
 
   // The board changes counts the provider can't see; catch the pools up once on the way out.
   useEffect(() => () => void refresh(), [refresh]);
-
-  const summary = summaries.find((s) => s.project.id === id);
   // Live counts once the board has loaded, so the header follows every move.
   const counts = useMemo(
     () => (board.loading || !summary ? summary?.counts : countByStage(board.items)),

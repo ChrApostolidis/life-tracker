@@ -39,13 +39,19 @@ function applyMove(
 }
 
 // One project's board for /project/[id]. Every mutation is optimistic and
-// rolls back to a snapshot on failure.
-export function useProjectItems(projectId: string) {
+// rolls back to a snapshot on failure. `onEnterDoing` runs once a card has been
+// saved into Doing, since the server starts an idea project at that point.
+export function useProjectItems(projectId: string, onEnterDoing?: () => void) {
   const [items, setItems] = useState<ProjectItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Only the latest move's answer may land, so a slow earlier one can't undo a later drag.
   const moveSeq = useRef(0);
+
+  const onEnterDoingRef = useRef(onEnterDoing);
+  useEffect(() => {
+    onEnterDoingRef.current = onEnterDoing;
+  }, [onEnterDoing]);
 
   const itemsRef = useRef<ProjectItem[]>(items);
   useEffect(() => {
@@ -99,6 +105,7 @@ export function useProjectItems(projectId: string) {
       try {
         const created = await api.createProjectItem(projectId, input);
         setItems((prev) => sortItems(prev.map((i) => (i.id === tempId ? created : i))));
+        if (stage === 'doing') onEnterDoingRef.current?.();
         return true;
       } catch (e) {
         setItems((prev) => prev.filter((i) => i.id !== tempId));
@@ -152,6 +159,7 @@ export function useProjectItems(projectId: string) {
       try {
         const board = await api.moveProjectItem(id, { stage, index });
         if (seq === moveSeq.current) setItems(sortItems(board));
+        if (stage === 'doing') onEnterDoingRef.current?.();
         return true;
       } catch (e) {
         if (seq === moveSeq.current) setItems(snapshot);
